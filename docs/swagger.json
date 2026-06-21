@@ -1,0 +1,330 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "RELIC – Engineering Incident Replay System API",
+    "description": "Production-grade REST and WebSocket APIs for log ingestion, distributed tracing, incident timelines, and AI-powered postmortems.",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080/api/v1",
+      "description": "Local Development Server"
+    }
+  ],
+  "paths": {
+    "/logs": {
+      "post": {
+        "summary": "Ingest structured log",
+        "description": "Submit a structured JSON log entry from a microservice.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Log"
+              }
+            }
+          }
+        },
+        "responses": {
+          "211": {
+            "description": "Log successfully ingested"
+          }
+        }
+      },
+      "get": {
+        "summary": "Retrieve recent logs",
+        "description": "Query the last 100 ingested logs across all services.",
+        "responses": {
+          "200": {
+            "description": "Array of logs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Log"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/traces": {
+      "post": {
+        "summary": "Ingest trace span",
+        "description": "Submit an OpenTelemetry-compatible span descriptor.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Trace"
+              }
+            }
+          }
+        },
+        "responses": {
+          "211": {
+            "description": "Span successfully indexed"
+          }
+        }
+      }
+    },
+    "/services/dependency-map": {
+      "get": {
+        "summary": "Get service dependency graph",
+        "description": "Reconstructs service-to-service communication paths from trace spans.",
+        "responses": {
+          "200": {
+            "description": "Array of service communication paths",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceDependency"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents": {
+      "get": {
+        "summary": "List incidents",
+        "responses": {
+          "200": {
+            "description": "Array of active and resolved incidents",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Incident"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Declare incident",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": { "type": "string" },
+                  "description": { "type": "string" },
+                  "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] }
+                },
+                "required": ["title", "description", "severity"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "211": {
+            "description": "Incident registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Incident"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{id}/timeline": {
+      "get": {
+        "summary": "Get incident timeline events",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/IncidentEvent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/incidents/{id}/resolve": {
+      "post": {
+        "summary": "Resolve incident",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Incident status resolved"
+          }
+        }
+      }
+    },
+    "/incidents/{id}/postmortem": {
+      "get": {
+        "summary": "Get AI Postmortem report",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Postmortem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Generate/Re-generate AI Postmortem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string", "format": "uuid" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Postmortem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ws": {
+      "get": {
+        "summary": "WebSocket telemetry stream",
+        "description": "Establish connection to receive real-time streams of logs, alerts, and incident actions.",
+        "responses": {
+          "101": {
+            "description": "Connection upgraded to WebSocket protocol"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Log": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "service_name": { "type": "string" },
+          "severity": { "type": "string", "enum": ["DEBUG", "INFO", "WARN", "ERROR", "FATAL"] },
+          "trace_id": { "type": "string" },
+          "message": { "type": "string" },
+          "metadata": { "type": "object" }
+        }
+      },
+      "Trace": {
+        "type": "object",
+        "properties": {
+          "trace_id": { "type": "string" },
+          "span_id": { "type": "string" },
+          "parent_span_id": { "type": "string" },
+          "service_name": { "type": "string" },
+          "operation_name": { "type": "string" },
+          "start_time": { "type": "string", "format": "date-time" },
+          "duration_ms": { "type": "number" },
+          "status_code": { "type": "string", "enum": ["unset", "ok", "error"] },
+          "status_message": { "type": "string" },
+          "attributes": { "type": "object" }
+        }
+      },
+      "ServiceDependency": {
+        "type": "object",
+        "properties": {
+          "parent_service": { "type": "string" },
+          "child_service": { "type": "string" },
+          "call_count": { "type": "integer" },
+          "avg_duration_ms": { "type": "number" },
+          "error_count": { "type": "integer" }
+        }
+      },
+      "Incident": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+          "status": { "type": "string", "enum": ["active", "resolved"] },
+          "root_cause_id": { "type": "string", "format": "uuid" },
+          "start_time": { "type": "string", "format": "date-time" },
+          "end_time": { "type": "string", "format": "date-time" }
+        }
+      },
+      "IncidentEvent": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "incident_id": { "type": "string", "format": "uuid" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "event_type": { "type": "string" },
+          "message": { "type": "string" },
+          "severity": { "type": "string" },
+          "service_name": { "type": "string" },
+          "metadata": { "type": "object" }
+        }
+      },
+      "Postmortem": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "incident_id": { "type": "string", "format": "uuid" },
+          "summary": { "type": "string" },
+          "root_cause": { "type": "string" },
+          "impact": { "type": "string" },
+          "fixes": { "type": "string" },
+          "prevention": { "type": "string" }
+        }
+      }
+    }
+  }
+}
